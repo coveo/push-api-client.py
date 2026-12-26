@@ -1,10 +1,11 @@
 from .document import Document, SecurityIdentityType
 from dataclasses import asdict, dataclass
-from typing import Literal
+from typing import Literal, Optional
 import requests
 from requests.adapters import HTTPAdapter, Retry
 import json
 import importlib.metadata
+import warnings
 
 SourceVisibility = Literal["PRIVATE", "SECURED", "SHARED"]
 DEFAULT_RETRY_AFTER = 5
@@ -109,8 +110,30 @@ class BatchUpdateDocuments:
 
 @dataclass
 class BackoffOptions:
-    retry_after: int = DEFAULT_RETRY_AFTER
+    """Retry settings for throttled (HTTP 429) requests.
+
+    ``backoff_factor`` is passed to urllib3's ``Retry``. It is a multiplier,
+    not a number of seconds: urllib3 sleeps
+    ``backoff_factor * 2 ** (retries so far)`` seconds between attempts.
+
+    ``retry_after`` is the old name of ``backoff_factor``.
+    It still works but is deprecated.
+    """
+    retry_after: Optional[float] = None
     max_retries: int = DEFAULT_MAX_RETRIES
+    backoff_factor: Optional[float] = None
+
+    def __post_init__(self):
+        if self.retry_after is not None:
+            warnings.warn(
+                "BackoffOptions.retry_after is deprecated, "
+                "use backoff_factor instead",
+                DeprecationWarning, stacklevel=3)
+            if self.backoff_factor is None:
+                self.backoff_factor = self.retry_after
+        if self.backoff_factor is None:
+            self.backoff_factor = DEFAULT_RETRY_AFTER
+        self.retry_after = self.backoff_factor
 
 
 class PlatformClient:
@@ -120,7 +143,7 @@ class PlatformClient:
         self.backoff_options = backoff_options
 
         self.retries = Retry(total=self.backoff_options.max_retries,
-                        backoff_factor=self.backoff_options.retry_after,
+                        backoff_factor=self.backoff_options.backoff_factor,
                         status_forcelist=[429],
                         respect_retry_after_header=False
                         )
