@@ -4,7 +4,7 @@ from push_api_clientpy import IdentityModel, PlatformClient, SecurityIdentityMod
 
 @pytest.fixture
 def client():
-    return PlatformClient("my_key", "my_org", BackoffOptions(retry_after=100))
+    return PlatformClient("my_key", "my_org", BackoffOptions(backoff_factor=100))
 
 
 @pytest.fixture
@@ -177,8 +177,19 @@ class TestPlatformClient:
         assertContentTypeHeaders(adapter)
 
     def testRetryMechanismOptions(self):
-        new_client = PlatformClient("my_key", "my_org", BackoffOptions(retry_after=100, max_retries=10))
+        new_client = PlatformClient("my_key", "my_org", BackoffOptions(backoff_factor=100, max_retries=10))
 
         retry = new_client.retries
         assert retry.total == 10
         assert retry.backoff_factor == 100
+
+    def testBackoffFactorDefault(self):
+        new_client = PlatformClient("my_key", "my_org")
+
+        assert new_client.retries.backoff_factor == 5
+
+    def testRetryAfterIsDeprecatedAlias(self):
+        with pytest.warns(DeprecationWarning):
+            options = BackoffOptions(retry_after=7)
+        assert options.backoff_factor == 7
+        assert PlatformClient("my_key", "my_org", options).retries.backoff_factor == 7
